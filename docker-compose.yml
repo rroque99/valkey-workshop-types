@@ -1,0 +1,45 @@
+# Tanzu Valkey Data Types Workshop
+#
+#   docker login tanzu-valkey.packages.broadcom.com     # Broadcom Support Portal email + registry token
+#   cp .env.example .env                                 # optional: adjust tag, ports, modules
+#   docker compose up -d
+#
+# Services
+#   valkey   - Tanzu Valkey OCI image with the JSON, Bloom and Search modules loaded
+#   jupyter  - JupyterLab with the workshop's Python dependencies, connected to `valkey`
+
+services:
+  valkey:
+    image: tanzu-valkey.packages.broadcom.com/tanzu-valkey-oci:${TANZU_VALKEY_TAG:-9.2.0}
+    platform: linux/amd64
+    container_name: workshop-valkey
+    environment:
+      # Space-separated list of bundled modules to load: json bloom search
+      VALKEY_MODULES: ${VALKEY_MODULES:-json bloom search}
+    entrypoint: ["sh", "/workshop-config/start-valkey.sh"]
+    volumes:
+      - ./config:/workshop-config:ro
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "PING"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  jupyter:
+    build:
+      context: .
+      dockerfile: docker/jupyter/Dockerfile
+    container_name: workshop-jupyter
+    depends_on:
+      valkey:
+        condition: service_healthy
+    environment:
+      VALKEY_HOST: valkey
+      VALKEY_PORT: "6379"
+    volumes:
+      - ./:/workshop
+    working_dir: /workshop
+    ports:
+      - "127.0.0.1:${JUPYTER_PORT:-8888}:8888"
